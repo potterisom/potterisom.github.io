@@ -92,28 +92,25 @@ let S=JSON.parse(document.getElementById("state").textContent);
 let art=null,mode="loading",me=null,draft=null,setupDraft=null;
 /* ---------- optional database (Supabase REST) for hosting outside claude.ai ---------- */
 const DB=window.LETSGO_DB&&window.LETSGO_DB.url&&window.LETSGO_DB.key?window.LETSGO_DB:null;
-const TRIP=((new URLSearchParams(location.search)).get("trip")||(DB&&DB.trip)||"spring-break-mexico").replace(/[^a-z0-9-]/gi,"").slice(0,60)||"trip";
-const SEED=JSON.parse(JSON.stringify(S));
+const TRIP=((new URLSearchParams(location.search)).get("trip")||"").replace(/[^a-z0-9-]/gi,"").slice(0,80);
+let creating=false;
 async function api(path,opt={}){const h={apikey:DB.key,"Content-Type":"application/json",...(opt.headers||{})};if(!/^sb_/.test(DB.key))h.Authorization="Bearer "+DB.key;
   const r=await fetch(DB.url.replace(/\/+$/,"")+"/rest/v1/"+path,{...opt,headers:h});const t=await r.text();if(!r.ok)throw new Error(t.slice(0,160)||("HTTP "+r.status));return t?JSON.parse(t):null}
-const qT=()=>"trip_id=eq."+encodeURIComponent(TRIP),UPS={Prefer:"resolution=merge-duplicates,return=minimal"};
-async function dbLoad(seeded){
-  const[t,a,pr]=await Promise.all([api("letsgo_trips?id=eq."+encodeURIComponent(TRIP)+"&select=data"),api("letsgo_answers?"+qT()+"&select=person,data"),api("letsgo_prices?"+qT()+"&select=k,data")]);
-  if(!t.length){if(seeded)throw new Error("Couldn't create the trip. Did the setup SQL run?");
-    await api("letsgo_trips",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({id:TRIP,data:{v:1,trip:SEED.trip}})});
-    const ppl=Object.entries(SEED.people||{}).filter(([,p])=>!p.sample);
-    if(ppl.length)await api("letsgo_answers",{method:"POST",headers:UPS,body:JSON.stringify(ppl.map(([k,p])=>({trip_id:TRIP,person:k,data:p})))});
-    return dbLoad(true)}
-  const prices={stay:{},leg:{}};pr.forEach(r=>{const[ty,...rest]=r.k.split("|");if(prices[ty])prices[ty][rest.join("|")]=r.data});
-  return {v:1,trip:t[0].data.trip,people:Object.fromEntries(a.map(r=>[r.person,r.data])),prices}}
-async function dbSave(w){const now=new Date().toISOString();
-  if(w.trip)await api("letsgo_trips?id=eq."+encodeURIComponent(TRIP),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:{v:1,trip:S.trip},updated_at:now})});
-  const ppl=w.person?[w.person]:w.allPeople?Object.keys(S.people):[];
-  if(ppl.length)await api("letsgo_answers",{method:"POST",headers:UPS,body:JSON.stringify(ppl.map(k=>({trip_id:TRIP,person:k,data:S.people[k],updated_at:now})))});
-  for(const k of w.deleted||[])await api("letsgo_answers?"+qT()+"&person=eq."+encodeURIComponent(k),{method:"DELETE",headers:{Prefer:"return=minimal"}});
-  if(w.price){const[ty,...r]=w.price.split("|"),v=PR()[ty][r.join("|")];
-    if(v)await api("letsgo_prices",{method:"POST",headers:UPS,body:JSON.stringify({trip_id:TRIP,k:w.price,data:v,updated_at:now})});
-    else await api("letsgo_prices?"+qT()+"&k=eq."+encodeURIComponent(w.price),{method:"DELETE",headers:{Prefer:"return=minimal"}})}}
+const rpc=(fn,body)=>api("rpc/"+fn,{method:"POST",body:JSON.stringify(body)});
+async function dbLoad(){const r=await rpc("letsgo_get",{p_trip:TRIP});if(!r){const e=new Error("This trip link doesn't exist.");e.nf=true;throw e}
+  const prices={stay:{},leg:{}};for(const[k,v]of Object.entries(r.prices||{})){const[ty,...rest]=k.split("|");if(prices[ty])prices[ty][rest.join("|")]=v}
+  return {v:1,trip:r.trip.trip,people:r.answers||{},prices}}
+async function dbSave(w){
+  if(w.trip)await rpc("letsgo_save_trip",{p_trip:TRIP,p_data:{v:1,trip:S.trip}});
+  for(const k of w.person?[w.person]:w.allPeople?Object.keys(S.people):[])await rpc("letsgo_save_answer",{p_trip:TRIP,p_person:k,p_data:S.people[k]});
+  for(const k of w.deleted||[])await rpc("letsgo_delete_answer",{p_trip:TRIP,p_person:k});
+  if(w.price){const[ty,...r]=w.price.split("|");await rpc("letsgo_save_price",{p_trip:TRIP,p_k:w.price,p_data:PR()[ty][r.join("|")]||null})}}
+const newId=name=>{const b=new Uint8Array(10);crypto.getRandomValues(b);const r=[...b].map(x=>"abcdefghijkmnpqrstuvwxyz23456789"[x%32]).join("");const sl=String(name).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);return (sl||"trip")+"-"+r};
+const recent=()=>{try{return JSON.parse(localStorage.getItem("letsgo-recent")||"[]").filter(x=>x&&x.id)}catch(e){return[]}};
+function remember(){try{const L=recent().filter(x=>x.id!==TRIP);L.unshift({id:TRIP,name:S.trip.name});localStorage.setItem("letsgo-recent",JSON.stringify(L.slice(0,8)))}catch(e){}}
+function template(){const d=new Date(),f=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`,a=new Date(d.getFullYear(),d.getMonth(),d.getDate()+30),e=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
+  return {name:"",organizer:"",start:f(a),end:f(e),arrive:"cancun",depart:"cdmx",flightIn:0,flightOut:0,flightNote:"",invited:[],options:[{id:"A",name:"Caribbean coast",mid:["tulum","bacalar"]},{id:"B",name:"Yucatán + Oaxaca",mid:["valladolid","merida","oaxaca"]}]}}
+const shareURL=()=>location.origin+location.pathname+"?trip="+TRIP;
 async function refresh(){if(!DB||document.hidden)return;try{const s=await dbLoad();if(JSON.stringify(s)!==JSON.stringify(S)){S=s;const v=view();if(v==="plan"||v==="trip")keepScroll()}}catch(e){}}
 
 /* ---------- dates ---------- */
@@ -188,7 +185,7 @@ function shell(body){const v=view(),tab=(h,l)=>`<a href="#${h}" class="${v===(h|
   return `<header class="top"><div class="wrap"><a class="logo" href="#"><i></i>letsgo</a><span class="mute small">${esc(S.trip.name)}</span>
   <nav class="tabs">${tab("","Trip")}${tab("answers","My answers")}${tab("plan","The plan")}${tab("prices","Prices")}${tab("setup","Setup")}</nav></div></header>
   <main><div class="wrap">${mode==="local"?`<div class="banner">Preview mode: answers are saved only in this browser for now, so other people won't see them yet.</div>`:""}${body}</div></main>`}
-function render(){const v=view();$("#root").innerHTML=shell(v==="answers"?vAnswers():v==="plan"?vPlan():v==="setup"?vSetup():v==="prices"?vPrices():vTrip());bind[v]&&bind[v]();window.scrollTo(0,0);if(v==="plan")drawMap()}
+function render(){if(creating){$("#root").innerHTML=`<header class="top"><div class="wrap"><a class="logo" href="./"><i></i>letsgo</a></div></header><main><div class="wrap">${vSetup()}</div></main>`;bind.setup();window.scrollTo(0,0);return}const v=view();$("#root").innerHTML=shell(v==="answers"?vAnswers():v==="plan"?vPlan():v==="setup"?vSetup():v==="prices"?vPrices():vTrip());bind[v]&&bind[v]();window.scrollTo(0,0);if(v==="plan")drawMap()}
 
 function statusOf(name){const p=S.people[key(name)];return !p?"waiting":p.sample?"sample":"answered"}
 function vTrip(){const t=S.trip,ds=days(),names=[...new Set([...t.invited,...people().map(p=>p.name)])];
@@ -202,12 +199,14 @@ function vTrip(){const t=S.trip,ds=days(),names=[...new Set([...t.invited,...peo
   </div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2>Who's in</h2><span class="tag ${done===names.length?"ok":""}">${done} of ${names.length} answered</span></div>
     <div class="row" style="margin-top:14px">${names.map(n=>{const s=statusOf(n);return `<button class="chip" data-name="${esc(n)}">${dot(n)}${esc(n)} <span class="tag ${s==="answered"?"ok":s==="sample"?"warn":""}">${s==="answered"?"done":s==="sample"?"sample":"waiting"}</span></button>`}).join("")}</div>
-    <p class="tiny" style="margin-top:14px">Tap your name to fill in or edit your answers. No account or password, just your name. "Sample" answers are made-up placeholders so the plan has something to show; they're replaced when that person saves.</p></div>
+    <p class="tiny" style="margin-top:14px">Tap your name to fill in or edit your answers. No account or password, just your name.${people().some(p=>p.sample)?` "Sample" answers are made-up placeholders so the plan has something to show; they're replaced when that person saves.`:""}</p></div>
   </section>
+  ${mode==="db"?`<section class="card" style="margin-top:18px;background:color-mix(in srgb,var(--b) 10%,var(--card))"><h2>Invite your group</h2><p class="mute small" style="margin:6px 0 12px">Send this link in the group chat. Anyone with it can add answers and see the plan; nobody else can find this trip.</p>
+   <div class="row" style="flex-wrap:nowrap"><input id="share" readonly value="${esc(shareURL())}" style="flex:1;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 12px;font-size:15px"><button class="btn" id="copy">Copy link</button></div></section>`:""}
   <h2 style="margin:34px 0 14px">The two options on the table</h2>
   <section class="grid g2">${t.options.map((o,i)=>`<div class="card"><div class="row"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span><h3>${esc(o.name)}</h3></div>
    <p style="margin:12px 0 0;font-size:18px">${route(o).map(c=>esc(LIB[c].n)).join(" → ")}</p><p class="tiny" style="margin:6px 0 0">letsgo splits the ${nights()} nights between these stops and picks where to stay, based on everyone's answers.</p></div>`).join("")}</section>`}
-bind.trip=()=>document.querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>{startAs(b.dataset.name);location.hash="answers"});
+bind.trip=()=>{const c=$("#copy");if(c)c.onclick=()=>{navigator.clipboard.writeText(shareURL()).then(()=>toast("Link copied")).catch(()=>{$("#share").select();toast("Press Cmd+C or Ctrl+C to copy")})};document.querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>{startAs(b.dataset.name);location.hash="answers"})};
 function bind(){}
 
 function blank(name){return {name,sample:false,avail:days().map(()=>true),budget:1600,points:Object.fromEntries(TYPES.map(([t])=>[t,0])),stay:{resort:"ok",apartment:"ok",hotel:"ok",hostel:"ok"},deal:[],dream:""}}
@@ -374,25 +373,30 @@ bind.prices=()=>{
 function vSetup(){if(!setupDraft)setupDraft=JSON.parse(JSON.stringify(S.trip));const t=setupDraft,opts=Object.entries(LIB);
   const inp=(id,l,v,type="text",extra="")=>`<label style="display:block"><span class="small mute">${l}</span><input id="${id}" type="${type}" value="${esc(v)}" ${extra} style="width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;margin-top:4px"></label>`;
   const sel=(id,l,v)=>`<label style="display:block"><span class="small mute">${l}</span><select id="${id}" style="width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 10px;margin-top:4px">${opts.map(([k,c])=>`<option value="${k}" ${k===v?"selected":""}>${esc(c.n)}</option>`).join("")}</select></label>`;
-  return `<h1>Trip setup</h1><p class="mute">For the organizer. Changes apply for everyone once saved.</p>
-  <section class="card" style="margin-top:18px"><h2>Basics</h2><div class="grid g3" style="margin-top:14px">${inp("tn","Trip name",t.name)}${inp("to","Organizer",t.organizer)}${inp("ti","Who's invited (comma separated)",t.invited.join(", "))}
+  const rec=creating?recent():[];
+  return `${creating?`<h1>Plan a group trip</h1><p class="mute" style="max-width:700px">Set up the trip, then share its private link with your group. Only people with the link can see it. This prototype covers 8 destinations in Mexico.</p>${rec.length?`<div class="row" style="margin-top:12px"><span class="small mute">Your recent trips:</span>${rec.map(r=>`<a class="chip" style="padding:8px 14px;text-decoration:none" href="?trip=${encodeURIComponent(r.id)}">${esc(r.name||r.id)}</a>`).join("")}</div>`:""}`:`<h1>Trip setup</h1><p class="mute">For the organizer. Changes apply for everyone once saved.</p>`}
+  <section class="card" style="margin-top:18px"><h2>Basics</h2><div class="grid g3" style="margin-top:14px">${inp("tn","Trip name",t.name,"text",'placeholder="e.g. Spring break Mexico" maxlength="60"')}${inp("to","Organizer",t.organizer,"text",'placeholder="Your first name" maxlength="40"')}${inp("ti","Who's invited (comma separated)",t.invited.join(", "),"text",'placeholder="e.g. Katherine, Nathan, Andy"')}
    ${inp("ts","First day",t.start,"date")}${inp("te","Last day",t.end,"date")}${sel("ta","Fly into",t.arrive)}${sel("td","Fly home from",t.depart)}${inp("fi","Flight there, per person ($)",t.flightIn,"number","min=0")}${inp("fo","Flight home, per person ($)",t.flightOut,"number","min=0")}</div></section>
   <section class="grid g2" style="margin-top:18px">${t.options.map((o,i)=>`<div class="card"><div class="row"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span><h2>Option ${esc(o.id)}</h2></div>
    <div style="margin-top:12px">${inp("on"+i,"Name",o.name)}</div><p class="small mute" style="margin:14px 0 8px">Stops in between, in order (click to add or remove):</p>
    <div class="row">${opts.filter(([k])=>k!==t.arrive&&k!==t.depart).map(([k,c])=>{const n=o.mid.indexOf(k);return `<button class="chip mid" data-o="${i}" data-c="${k}" style="padding:8px 14px;${n>=0?"background:var(--ink);color:var(--bg)":""}">${n>=0?`<b>${n+1}</b> `:""}${esc(c.n)}</button>`}).join("")}</div>
    <p class="small" style="margin:12px 0 0"><b>Route:</b> ${[t.arrive,...o.mid,t.depart].map(c=>esc(LIB[c].n)).join(" → ")}</p></div>`).join("")}</section>
-  <div class="row" style="margin-top:22px;justify-content:space-between"><button class="btn ghost" id="clr">Clear sample answers</button><button class="btn hot" id="saveS">Save setup</button></div>
+  <div class="row" style="margin-top:22px;justify-content:space-between">${creating?"<span></span>":`<button class="btn ghost" id="clr">Clear sample answers</button>`}<button class="btn hot" id="saveS">${creating?"Create trip and get link":"Save setup"}</button></div>
   <p class="tiny" style="margin-top:12px">Up to 3 stops in between per option, so the plan stays quick to compute.</p>`}
 bind.setup=()=>{const t=setupDraft,rd=()=>{t.name=$("#tn").value;t.organizer=$("#to").value;t.invited=$("#ti").value.split(",").map(x=>x.trim()).filter(Boolean);t.start=$("#ts").value||t.start;t.end=$("#te").value||t.end;t.arrive=$("#ta").value;t.depart=$("#td").value;t.flightIn=+$("#fi").value||0;t.flightOut=+$("#fo").value||0;t.options.forEach((o,i)=>o.name=$("#on"+i).value)};
   document.querySelectorAll(".mid").forEach(b=>b.onclick=()=>{rd();const o=t.options[+b.dataset.o],c=b.dataset.c,i=o.mid.indexOf(c);if(i>=0)o.mid.splice(i,1);else if(o.mid.length<3)o.mid.push(c);else toast("Up to 3 stops in between");keepScroll()});
   ["#ta","#td"].forEach(s=>$(s).onchange=()=>{rd();t.options.forEach(o=>o.mid=o.mid.filter(c=>c!==t.arrive&&c!==t.depart));keepScroll()});
-  $("#clr").onclick=()=>{const n=people().filter(p=>p.sample).length;if(!n)return toast("No sample answers left");const gone=Object.keys(S.people).filter(k=>S.people[k].sample);for(const k of gone)delete S.people[k];save(`Removed ${n} sample answers`,{deleted:gone})};
-  $("#saveS").onclick=()=>{rd();if(pd(t.end)<=pd(t.start))return toast("The last day must be after the first day");if(days().length&&(pd(t.end)-pd(t.start))/864e5>30)return toast("Keep trips to 30 days or fewer");
+  if($("#clr"))$("#clr").onclick=()=>{const n=people().filter(p=>p.sample).length;if(!n)return toast("No sample answers left");const gone=Object.keys(S.people).filter(k=>S.people[k].sample);for(const k of gone)delete S.people[k];save(`Removed ${n} sample answers`,{deleted:gone})};
+  $("#saveS").onclick=async()=>{rd();if(pd(t.end)<=pd(t.start))return toast("The last day must be after the first day");if((pd(t.end)-pd(t.start))/864e5>30)return toast("Keep trips to 30 days or fewer");
+    if(creating){if(!t.name.trim())return toast("Give the trip a name");if(!t.organizer.trim())return toast("Add your name as organizer");if(!t.invited.map(key).includes(key(t.organizer)))t.invited.unshift(t.organizer.trim());
+      const id=newId(t.name),btn=$("#saveS");btn.disabled=true;btn.textContent="Creating…";
+      try{await rpc("letsgo_create",{p_trip:id,p_data:{v:1,trip:t}});location.href="?trip="+id+"#trip"}catch(e){btn.disabled=false;btn.textContent="Create trip and get link";toast("Couldn't create the trip: "+e.message)}return}
     const old=days().length;S.trip=JSON.parse(JSON.stringify(t));const ch=days().length!==old;if(ch)for(const p of people())p.avail=days().map(()=>true);setupDraft=null;location.hash="plan";save("Trip setup saved",{trip:true,allPeople:ch})}};
 
 /* ---------- start ---------- */
-addEventListener("hashchange",()=>{if(view()!=="setup")setupDraft=null;render()});
-if(DB){mode="db";dbLoad().then(s=>{S=s;render();setInterval(refresh,20000);addEventListener("focus",refresh)}).catch(e=>{$("#root").innerHTML=`<div class="wrap" style="padding:48px 16px"><h1>letsgo</h1><p>Couldn't load this trip: ${esc(e.message)}</p></div>`})}
+addEventListener("hashchange",()=>{if(!creating&&view()!=="setup")setupDraft=null;render();if(mode==="db"&&!creating)refresh()});
+if(DB&&!TRIP){mode="db";creating=true;setupDraft=template();render()}
+else if(DB){mode="db";dbLoad().then(s=>{S=s;remember();render();setInterval(refresh,20000);addEventListener("focus",refresh)}).catch(e=>{$("#root").innerHTML=`<div class="wrap" style="padding:48px 16px"><h1>letsgo</h1><p>${e.nf?"This trip link doesn't exist. Check that you copied the whole link.":"Couldn't load this trip: "+esc(e.message)}</p><a class="btn hot" href="./">Plan a new trip</a></div>`})}
 else{render();
 const cl=window.claude;
 if(cl&&cl.use){cl.use("artifact").then(a=>{art=a;mode=a?"live":"local";if(!a)loadLocal();render()}).catch(()=>{mode="local";loadLocal();render()})}else{mode="local";loadLocal();render()}}
