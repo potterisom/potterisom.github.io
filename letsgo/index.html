@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>letsgo · group trip planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, clear, a little playful: a group chat that finally agrees
+   IDEA: a boarding pass / trip ticket: route, dates, who's on board
+   PICTURE: route map with stops sized by nights, plus a 16-day colour strip
+   COLOUR and TYPE: warm white, ink, tangerine + lagoon teal, one colour per friend; Sora + DM Sans
+   LAYOUT: top bar with tabs, content up to 1180px, cards on a calm ground */
+:root{color-scheme:light dark;--bg:light-dark(#fffaf3,#131316);--card:light-dark(#fff,#1c1c21);--ink:light-dark(#17171b,#f4f1ea);--mute:light-dark(#6c6a72,#a5a3ab);--line:light-dark(#eee6da,#2d2d33);--soft:light-dark(#f7f0e4,#222228);--a:#ff5a36;--b:#0ea59b;--sun:#ffbf2e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,"DM Sans",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,46px);font-weight:800}h2{font-size:24px;font-weight:700}h3{font-size:18px;font-weight:700}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:18px;min-height:64px;flex-wrap:wrap}
+.logo{font:800 24px Sora,sans-serif;letter-spacing:-.5px;display:flex;align-items:center;gap:8px;text-decoration:none}
+.logo i{width:26px;height:26px;border-radius:50% 50% 50% 4px;background:var(--a);display:inline-block;transform:rotate(-45deg)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.tabs a{padding:9px 14px;border-radius:999px;text-decoration:none;color:var(--mute);font-weight:500}
+.tabs a.on{background:var(--ink);color:var(--bg)}
+main{padding:28px 0 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:860px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.mute{color:var(--mute)}.small{font-size:14px}.tiny{font-size:13px;color:var(--mute)}
+.btn{border:0;border-radius:999px;padding:12px 20px;min-height:44px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.hot{background:var(--a);color:#fff}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:999px;background:var(--soft);font-size:14px;font-weight:500;border:0;cursor:pointer;min-height:36px}
+.dot{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font:700 12px Sora,sans-serif;flex:none}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mute);font-weight:500}
+.tag.ok{background:color-mix(in srgb,var(--b) 18%,transparent);color:light-dark(#0b6f68,#5fe0d6)}
+.tag.warn{background:color-mix(in srgb,var(--sun) 28%,transparent);color:light-dark(#8a5a00,#ffd77a)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;z-index:20;max-width:90vw}
+.banner{background:color-mix(in srgb,var(--sun) 22%,var(--card));border-radius:14px;padding:10px 14px;font-size:14px;margin-bottom:18px}
+</style>
+</head><body>
+<div id="root"><div class="wrap" style="padding-top:40px"><h1>letsgo</h1><p class="mute">Loading your trip…</p></div></div>
+<script src="config.js"></script>
+<script type="application/json" id="state">{"v":1,"trip":{"name":"Spring Break Mexico","organizer":"Leyla","start":"2027-03-20","end":"2027-04-04","arrive":"cancun","depart":"cdmx","flightIn":207,"flightOut":259,"flightNote":"JFK → Cancún $207 with carry-on · Mexico City → JFK $259 with checked bag (from your trip doc)","invited":["Leyla","Katherine","Akkshansh","Frances","Austina","Nathan","Andy"],"options":[{"id":"A","name":"Caribbean coast","mid":["tulum","bacalar"]},{"id":"B","name":"Yucatán + Oaxaca","mid":["valladolid","merida","oaxaca"]}]},"people":{}}</script>
+<script id="app">
+{
+const TYPES=[["beach","Beaches","#3d7bff"],["cenote","Cenotes & nature","#0ea59b"],["ruins","Ruins & history","#c9772b"],["food","Food & markets","#ff5a36"],["night","Nightlife","#7c5cff"],["art","Museums & art","#ff5fa2"],["chill","Pool & chill","#ffbf2e"],["adv","Adventure","#58b947"]];
+const STAYS=[["resort","All-inclusive resort"],["apartment","Apartment / Airbnb"],["hotel","Hotel"],["hostel","Hostel"]];
+const RATE={love:1,ok:.6,no:0};
+const DEALS=[["longbus","Bus rides over 5 hours"],["party","More than 4 nights in party towns"],["quick","Packing up every 2 nights"]];
+const PCOL=["#ff5a36","#0ea59b","#7c5cff","#ffbf2e","#3d7bff","#ff5fa2","#58b947","#c9772b","#1f2937","#e11d48"];
+const PARTY=["cancun","playa","tulum"];
+// Sample estimates per person (group of ~8 sharing). Prices: lodging per night, day = food + activities per day.
+const LIB={
+cancun:{n:"Cancún",r:"y",ll:[21.16,-86.85],ap:"CUN",p:{resort:150,apartment:35,hotel:45,hostel:18},day:40,s:{beach:3,cenote:1,ruins:1,food:1,night:3,art:0,chill:3,adv:2},area:"Hotel Zone (resort) or Downtown / Puerto Cancún",
+ acts:[["beach","Playa Delfines beach day","Public beach, big turquoise water"],["adv","Snorkel + day at Isla Mujeres","Ferry from Puerto Juárez"],["night","Night out in the Hotel Zone","Coco Bongo strip"],["chill","Pool and sunset day","Nothing planned on purpose"],["food","Tacos at Mercado 28","Cheap, local, filling"],["cenote","Ruta de los Cenotes","Day trip toward Puerto Morelos"],["ruins","El Rey ruins + lagoon walk","Short morning outing"]]},
+playa:{n:"Playa del Carmen",r:"y",ll:[20.63,-87.08],ap:"CUN",p:{resort:140,apartment:32,hotel:42,hostel:17},day:38,s:{beach:3,cenote:2,ruins:1,food:2,night:2,art:0,chill:2,adv:3},area:"Near Quinta Avenida",
+ acts:[["adv","Cozumel snorkel trip","Ferry over, reef snorkel"],["beach","Beach day at Playacar","Calmer stretch of sand"],["cenote","Cenote Azul + Jardín del Edén","Clear water, jumping spots"],["food","Taco crawl off Quinta","El Fogón for al pastor"],["night","Night on Calle 12","Bars and clubs"]]},
+tulum:{n:"Tulum",r:"y",ll:[20.21,-87.46],ap:"TQO",p:{resort:170,apartment:45,hotel:55,hostel:22},day:45,s:{beach:3,cenote:3,ruins:2,food:2,night:2,art:1,chill:2,adv:2},area:"Tulum town (La Veleta), bike to the beach",
+ acts:[["ruins","Tulum ruins above the sea","Go at opening, before the heat"],["cenote","Gran Cenote + Dos Ojos","Snorkel gear rental on site"],["beach","Playa Paraíso","One of the prettiest beaches"],["adv","Bike + climb at Cobá ruins","Day trip, rent bikes inside"],["night","Beach club evening","Dress up a little"],["food","Dinner crawl in Tulum town","Cheaper than the beach strip"]]},
+bacalar:{n:"Bacalar",r:"y",ll:[18.68,-88.39],ap:"CTM",p:{apartment:25,hotel:35,hostel:15},day:30,s:{beach:2,cenote:2,ruins:0,food:1,night:0,art:0,chill:3,adv:2},area:"Lagoon-front, walkable to town",
+ acts:[["chill","Lagoon of Seven Colors boat tour","Stops at Los Rápidos and Pirate Channel"],["adv","Sunrise paddleboard","Glassy water before 8am"],["cenote","Swim at Cenote Azul","Deep, round and very blue"],["beach","Lagoon swim day","Hammocks on the dock"]]},
+valladolid:{n:"Valladolid",r:"y",ll:[20.69,-88.20],ap:"CUN",p:{apartment:18,hotel:28,hostel:13},day:25,s:{beach:0,cenote:3,ruins:3,food:2,night:0,art:1,chill:1,adv:1},area:"Near the main square",
+ acts:[["ruins","Chichén Itzá at opening","Beat the tour buses"],["cenote","Cenotes Suytun + Ik Kil","Pair with Chichén Itzá"],["ruins","Climb Ek Balam","Still climbable, quieter"],["food","Market lunch + longaniza","Valladolid specialty"],["art","Calzada de los Frailes + convent","Evening light show"]]},
+merida:{n:"Mérida",r:"y",ll:[20.97,-89.62],ap:"MID",p:{apartment:20,hotel:30,hostel:14},day:25,s:{beach:1,cenote:2,ruins:2,food:3,night:1,art:2,chill:1,adv:1},area:"Centro or near Paseo de Montejo",
+ acts:[["food","Mercado Lucas de Gálvez + cochinita","Breakfast tacos start early"],["ruins","Uxmal day trip","Big, beautiful, less crowded"],["cenote","Cuzamá cenotes by horse cart","Three underground cenotes"],["art","Gran Museo del Mundo Maya","Best intro to Maya history"],["beach","Day at Progreso beach","40 minutes north"],["night","Evening on Paseo de Montejo","Bars and music"]]},
+oaxaca:{n:"Oaxaca",r:"c",ll:[17.07,-96.73],ap:"OAX",p:{apartment:22,hotel:32,hostel:15},day:27,s:{beach:0,cenote:0,ruins:2,food:3,night:1,art:3,chill:1,adv:2},area:"Centro / Jalatlaco",
+ acts:[["food","Mole and mezcal tasting","Mercado 20 de Noviembre smoke alley"],["adv","Hierve el Agua","Petrified waterfalls, mountain pools"],["ruins","Monte Albán","Zapotec city on a hilltop"],["art","Textile + art galleries","Teotitlán rugs, Centro galleries"],["food","Oaxacan cooking class","Make mole from scratch"],["night","Mezcal bars in Centro","Low-key, great"]]},
+cdmx:{n:"Mexico City",r:"c",ll:[19.43,-99.13],ap:"MEX",p:{apartment:28,hotel:38,hostel:16},day:30,s:{beach:0,cenote:0,ruins:2,food:3,night:3,art:3,chill:0,adv:1},area:"Roma or Condesa",
+ acts:[["ruins","Teotihuacán at sunrise","Pyramids before the crowds"],["art","Museo Nacional de Antropología","Plan half a day"],["food","Taco crawl in Roma","Al pastor, suadero, campechano"],["art","Frida Kahlo Museum + Coyoacán","Book tickets ahead"],["night","Night out in Roma / Condesa","Mezcal bars, then dancing"],["adv","Xochimilco boats","Go as a group, bring snacks"],["night","Lucha libre at Arena México","Loud, silly, great"]]}
+};
+const PR=()=>{if(!S.prices)S.prices={stay:{},leg:{}};S.prices.stay=S.prices.stay||{};S.prices.leg=S.prices.leg||{};return S.prices};
+const gsize=()=>Math.max(1,new Set([...(S.trip.invited||[]).map(key),...Object.keys(S.people)]).size);
+const stayFound=(c,s)=>PR().stay[c+"|"+s];
+function stayPP(c,s){const f=stayFound(c,s);if(f&&f.total>0){const g=gsize(),units=Math.ceil(g/Math.max(1,f.sleeps||g));return f.total*units/g}return LIB[c].p[s]}
+const legFound=(a,b)=>PR().leg[a+"|"+b];
+const src=f=>f?` <span class="tag ok">real price${f.by?" · "+esc(f.by):""}</span>${f.url?` <a href="${esc(f.url)}" target="_blank" rel="noopener">link</a>`:""}`:` <span class="tag">estimate</span>`;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const key=n=>String(n).trim().toLowerCase().replace(/\s+/g," ");
+const HEAD=document.head.innerHTML, APP=document.getElementById("app").textContent;
+let S=JSON.parse(document.getElementById("state").textContent);
+let art=null,mode="loading",me=null,draft=null,setupDraft=null;
+/* ---------- optional database (Supabase REST) for hosting outside claude.ai ---------- */
+const DB=window.LETSGO_DB&&window.LETSGO_DB.url&&window.LETSGO_DB.key?window.LETSGO_DB:null;
+const TRIP=((new URLSearchParams(location.search)).get("trip")||(DB&&DB.trip)||"spring-break-mexico").replace(/[^a-z0-9-]/gi,"").slice(0,60)||"trip";
+const SEED=JSON.parse(JSON.stringify(S));
+async function api(path,opt={}){const h={apikey:DB.key,"Content-Type":"application/json",...(opt.headers||{})};if(!/^sb_/.test(DB.key))h.Authorization="Bearer "+DB.key;
+  const r=await fetch(DB.url.replace(/\/+$/,"")+"/rest/v1/"+path,{...opt,headers:h});const t=await r.text();if(!r.ok)throw new Error(t.slice(0,160)||("HTTP "+r.status));return t?JSON.parse(t):null}
+const qT=()=>"trip_id=eq."+encodeURIComponent(TRIP),UPS={Prefer:"resolution=merge-duplicates,return=minimal"};
+async function dbLoad(seeded){
+  const[t,a,pr]=await Promise.all([api("letsgo_trips?id=eq."+encodeURIComponent(TRIP)+"&select=data"),api("letsgo_answers?"+qT()+"&select=person,data"),api("letsgo_prices?"+qT()+"&select=k,data")]);
+  if(!t.length){if(seeded)throw new Error("Couldn't create the trip. Did the setup SQL run?");
+    await api("letsgo_trips",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({id:TRIP,data:{v:1,trip:SEED.trip}})});
+    const ppl=Object.entries(SEED.people||{}).filter(([,p])=>!p.sample);
+    if(ppl.length)await api("letsgo_answers",{method:"POST",headers:UPS,body:JSON.stringify(ppl.map(([k,p])=>({trip_id:TRIP,person:k,data:p})))});
+    return dbLoad(true)}
+  const prices={stay:{},leg:{}};pr.forEach(r=>{const[ty,...rest]=r.k.split("|");if(prices[ty])prices[ty][rest.join("|")]=r.data});
+  return {v:1,trip:t[0].data.trip,people:Object.fromEntries(a.map(r=>[r.person,r.data])),prices}}
+async function dbSave(w){const now=new Date().toISOString();
+  if(w.trip)await api("letsgo_trips?id=eq."+encodeURIComponent(TRIP),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:{v:1,trip:S.trip},updated_at:now})});
+  const ppl=w.person?[w.person]:w.allPeople?Object.keys(S.people):[];
+  if(ppl.length)await api("letsgo_answers",{method:"POST",headers:UPS,body:JSON.stringify(ppl.map(k=>({trip_id:TRIP,person:k,data:S.people[k],updated_at:now})))});
+  for(const k of w.deleted||[])await api("letsgo_answers?"+qT()+"&person=eq."+encodeURIComponent(k),{method:"DELETE",headers:{Prefer:"return=minimal"}});
+  if(w.price){const[ty,...r]=w.price.split("|"),v=PR()[ty][r.join("|")];
+    if(v)await api("letsgo_prices",{method:"POST",headers:UPS,body:JSON.stringify({trip_id:TRIP,k:w.price,data:v,updated_at:now})});
+    else await api("letsgo_prices?"+qT()+"&k=eq."+encodeURIComponent(w.price),{method:"DELETE",headers:{Prefer:"return=minimal"}})}}
+async function refresh(){if(!DB||document.hidden)return;try{const s=await dbLoad();if(JSON.stringify(s)!==JSON.stringify(S)){S=s;const v=view();if(v==="plan"||v==="trip")keepScroll()}}catch(e){}}
+
+/* ---------- dates ---------- */
+const pd=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const fmt=(d,o={month:"short",day:"numeric"})=>d.toLocaleDateString("en-US",o);
+const days=()=>{const a=[],s=pd(S.trip.start),e=pd(S.trip.end);for(let d=new Date(s);d<=e;d.setDate(d.getDate()+1))a.push(new Date(d));return a};
+const nights=()=>Math.max(1,days().length-1);
+
+/* ---------- people ---------- */
+const people=()=>Object.values(S.people);
+const pcol=name=>{const inv=S.trip.invited.map(key);let i=inv.indexOf(key(name));if(i<0)i=inv.length+Object.keys(S.people).indexOf(key(name));return PCOL[((i%PCOL.length)+PCOL.length)%PCOL.length]};
+const dot=name=>`<span class="dot" style="background:${pcol(name)}">${esc(String(name).trim()[0]||"?").toUpperCase()}</span>`;
+
+/* ---------- engine ---------- */
+function dist(a,b){const R=6371,r=x=>x*Math.PI/180,[la1,lo1]=LIB[a].ll,[la2,lo2]=LIB[b].ll,dl=r(la2-la1),dn=r(lo2-lo1);const h=Math.sin(dl/2)**2+Math.cos(r(la1))*Math.cos(r(la2))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function legs(cs){const out=[];for(let i=1;i<cs.length;i++){const a=cs[i-1],b=cs[i];let L;if(LIB[a].r!==LIB[b].r)L={a,b,mode:"flight",h:2,cost:95};else{const km=dist(a,b)*1.3;L={a,b,mode:"bus",h:Math.max(1,km/70),cost:Math.max(6,km*.07)}}const f=legFound(a,b);if(f&&f.pp>0){L.cost=+f.pp;L.real=f}out.push(L)}return out}
+const route=o=>[S.trip.arrive,...o.mid.filter(c=>c!==S.trip.arrive&&c!==S.trip.depart),S.trip.depart].filter((c,i,a)=>LIB[c]&&a.indexOf(c)===i);
+function fitRaw(p,c){let s=0;for(const[t]of TYPES)s+=(p.points?.[t]||0)*LIB[c].s[t]/3;return s/100}
+function solve(opt,ps){
+  const cs=route(opt),k=cs.length,N=nights(),lg=legs(cs);
+  const trans=(+S.trip.flightIn||0)+(+S.trip.flightOut||0)+lg.reduce((s,l)=>s+l.cost,0);
+  const longbus=lg.some(l=>l.mode==="bus"&&l.h>5),flights=lg.filter(l=>l.mode==="flight").length;
+  const fn=ps.map(p=>{const best=Math.max(...Object.keys(LIB).map(c=>fitRaw(p,c)))||1;return cs.map(c=>fitRaw(p,c)/best)});
+  const sts=cs.map(c=>STAYS.map(s=>s[0]).filter(s=>LIB[c].p[s]!=null));const PRC=cs.map(c=>{const o={};for(const[s]of STAYS)if(LIB[c].p[s]!=null)o[s]=stayPP(c,s);return o});
+  let fair=null,maj=null,close=null;const n=new Array(k),st=new Array(k);
+  const minN=N>=2*k?2:1;
+  function evalPlan(){
+    let lodge=0,food=0,party=0,quick=false;
+    for(let i=0;i<k;i++){const c=cs[i];lodge+=n[i]*PRC[i][st[i]];food+=n[i]*(st[i]==="resort"?15:LIB[c].day);if(PARTY.includes(c))party+=n[i];if(n[i]<=2)quick=true}
+    const cost=trans+lodge+food;let mn=101,sum=0,over=0;const hs=[];
+    ps.forEach((p,j)=>{let f=0,sv=0;for(let i=0;i<k;i++){f+=n[i]*fn[j][i];sv+=n[i]*(RATE[p.stay?.[st[i]]]??.6)}
+      let h=100*(.65*f/N+.35*sv/N);const d=p.deal||[];if(longbus&&d.includes("longbus"))h-=12;if(party>4&&d.includes("party"))h-=12;if(quick&&d.includes("quick"))h-=12;
+      h=Math.max(0,Math.min(100,h));hs.push(h);sum+=h;if(h<mn)mn=h;over=Math.max(over,cost-(+p.budget||1e9))});
+    const mean=sum/ps.length,P={n:[...n],st:[...st],cost,lodge,food,trans,hs,min:mn,mean,over,feasible:over<=0};
+    if(P.feasible){if(!fair||mn>fair.min+1e-9||(Math.abs(mn-fair.min)<1e-9&&mean>fair.mean))fair=P;if(!maj||mean>maj.mean+1e-9||(Math.abs(mean-maj.mean)<1e-9&&mn>maj.min))maj=P}
+    if(!close||over<close.over-1e-9||(Math.abs(over-close.over)<1e-9&&mn>close.min))close=P}
+  function stays(i){if(i===k)return evalPlan();for(const s of sts[i]){st[i]=s;stays(i+1)}}
+  function split(i,left){if(i===k-1){if(left<minN)return;n[i]=left;return stays(0)}for(let x=minN;x<=left-minN*(k-1-i);x++){n[i]=x;split(i+1,left-x)}}
+  if(ps.length)split(0,N);
+  const best=fair||close;
+  return best&&{opt,cs,lg,longbus,flights,...best,people:ps,maj,usedFallback:!fair};
+}
+function decide(){const ps=people();if(!ps.length)return null;const plans=S.trip.options.map(o=>solve(o,ps)).filter(Boolean);
+  plans.sort((a,b)=>(b.feasible-a.feasible)||(b.min-a.min)||(b.mean-a.mean));return {win:plans[0],plans}}
+function itinerary(P){
+  const ds=days(),N=nights(),wt={};for(const[t]of TYPES)wt[t]=P.people.reduce((s,p)=>s+(p.points?.[t]||0),0);
+  const out=[];let o=0;const used=new Set();
+  P.cs.forEach((c,i)=>{const L=LIB[c],pool=L.acts.map((a,j)=>({a,j})).sort((x,y)=>wt[y.a[0]]-wt[x.a[0]]||x.j-y.j);
+    const pick=()=>{const it=pool.find(x=>!used.has(c+x.j));if(!it)return null;used.add(c+it.j);return it.a};
+    for(let d=o;d<o+P.n[i];d++){
+      if(d===0)out.push({d:ds[0],c,kind:"travel",t:`Fly in to ${L.n}`,x:S.trip.flightNote?"See flights below":"",ty:null});
+      else if(d===o){const l=P.lg[i-1];out.push({d:ds[d],c,kind:"travel",t:`${LIB[l.a].n} → ${L.n}`,x:l.mode==="flight"?`Flight ${LIB[l.a].ap} → ${L.ap}, about 2h + airport time`:`Bus, about ${Math.round(l.h*2)/2}h`,ty:null})}
+      else{const a=pick();out.push(a?{d:ds[d],c,kind:"act",t:a[1],x:a[2],ty:a[0]}:{d:ds[d],c,kind:"free",t:"Free day",x:"Wander, rest, or redo a favorite",ty:"chill"})}}
+    o+=P.n[i]});
+  out.push({d:ds[N],c:P.cs[P.cs.length-1],kind:"travel",t:`Fly ${LIB[P.cs[P.cs.length-1]].n} → home`,x:"",ty:null});
+  return out}
+
+/* ---------- save / load ---------- */
+function docHTML(){return "<!DOCTYPE html>\n<html lang=\"en\"><head>"+HEAD+"</head><body>\n<div id=\"root\"></div>\n<script type=\"application/json\" id=\"state\">"+JSON.stringify(S).replace(/</g,"\\u003c")+"<\/script>\n<script id=\"app\">"+APP+"<\/script>\n</body></html>"}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3600)}
+async function save(msg,w={}){
+  if(DB){try{await dbSave(w);S=await dbLoad();render();toast(msg)}catch(e){toast("Couldn't save: "+e.message)}return}
+  if(art){try{await art.publish(docHTML());toast(msg)}catch(e){const s=String(e&&(e.code||e.message)||e);
+    if(/conflict/i.test(s))toast("Someone else saved at the same moment. The page refreshed, so please save again.");
+    else if(/not_granted|not_writer/i.test(s))toast("You can view this trip but not edit it. Ask the organizer for edit access.");
+    else toast("Couldn't save: "+s)}}
+  else{try{localStorage.setItem("letsgo-state",JSON.stringify(S))}catch(e){}toast(msg+" (saved in this browser only)");render()}}
+
+/* ---------- views ---------- */
+const view=()=>({answers:"answers",plan:"plan",prices:"prices",setup:"setup"}[location.hash.slice(1)]||"trip");
+function shell(body){const v=view(),tab=(h,l)=>`<a href="#${h}" class="${v===(h||"trip")?"on":""}">${l}</a>`;
+  return `<header class="top"><div class="wrap"><a class="logo" href="#"><i></i>letsgo</a><span class="mute small">${esc(S.trip.name)}</span>
+  <nav class="tabs">${tab("","Trip")}${tab("answers","My answers")}${tab("plan","The plan")}${tab("prices","Prices")}${tab("setup","Setup")}</nav></div></header>
+  <main><div class="wrap">${mode==="local"?`<div class="banner">Preview mode: answers are saved only in this browser for now, so other people won't see them yet.</div>`:""}${body}</div></main>`}
+function render(){const v=view();$("#root").innerHTML=shell(v==="answers"?vAnswers():v==="plan"?vPlan():v==="setup"?vSetup():v==="prices"?vPrices():vTrip());bind[v]&&bind[v]();window.scrollTo(0,0);if(v==="plan")drawMap()}
+
+function statusOf(name){const p=S.people[key(name)];return !p?"waiting":p.sample?"sample":"answered"}
+function vTrip(){const t=S.trip,ds=days(),names=[...new Set([...t.invited,...people().map(p=>p.name)])];
+  const done=names.filter(n=>statusOf(n)==="answered").length;
+  return `<section class="grid g2" style="align-items:stretch">
+  <div class="card" style="padding:30px;background:var(--ink);color:var(--bg);border:0">
+    <p style="margin:0 0 8px;opacity:.7">Organized by ${esc(t.organizer)}</p><h1>${esc(t.name)}</h1>
+    <p style="font-size:19px;margin:14px 0 4px">${fmt(ds[0],{weekday:"short",month:"short",day:"numeric"})} – ${fmt(ds[ds.length-1],{weekday:"short",month:"short",day:"numeric"})} · ${nights()} nights</p>
+    <p style="opacity:.75;margin:0 0 22px">Fly into ${esc(LIB[t.arrive].n)}, fly home from ${esc(LIB[t.depart].n)}</p>
+    <div class="row"><a class="btn hot" href="#answers">Add my answers</a><a class="btn" style="background:var(--bg);color:var(--ink)" href="#plan">See the plan</a></div>
+  </div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2>Who's in</h2><span class="tag ${done===names.length?"ok":""}">${done} of ${names.length} answered</span></div>
+    <div class="row" style="margin-top:14px">${names.map(n=>{const s=statusOf(n);return `<button class="chip" data-name="${esc(n)}">${dot(n)}${esc(n)} <span class="tag ${s==="answered"?"ok":s==="sample"?"warn":""}">${s==="answered"?"done":s==="sample"?"sample":"waiting"}</span></button>`}).join("")}</div>
+    <p class="tiny" style="margin-top:14px">Tap your name to fill in or edit your answers. No account or password, just your name. "Sample" answers are made-up placeholders so the plan has something to show; they're replaced when that person saves.</p></div>
+  </section>
+  <h2 style="margin:34px 0 14px">The two options on the table</h2>
+  <section class="grid g2">${t.options.map((o,i)=>`<div class="card"><div class="row"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span><h3>${esc(o.name)}</h3></div>
+   <p style="margin:12px 0 0;font-size:18px">${route(o).map(c=>esc(LIB[c].n)).join(" → ")}</p><p class="tiny" style="margin:6px 0 0">letsgo splits the ${nights()} nights between these stops and picks where to stay, based on everyone's answers.</p></div>`).join("")}</section>`}
+bind.trip=()=>document.querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>{startAs(b.dataset.name);location.hash="answers"});
+function bind(){}
+
+function blank(name){return {name,sample:false,avail:days().map(()=>true),budget:1600,points:Object.fromEntries(TYPES.map(([t])=>[t,0])),stay:{resort:"ok",apartment:"ok",hotel:"ok",hostel:"ok"},deal:[],dream:""}}
+function startAs(name){name=String(name).trim();if(!name)return;me=name;const ex=S.people[key(name)];draft=ex?JSON.parse(JSON.stringify(ex)):blank(name);if(ex&&ex.sample){draft.sample=false}if(!draft.avail||draft.avail.length!==days().length)draft.avail=days().map(()=>true)}
+function vAnswers(){
+  if(!draft)return `<section class="card" style="max-width:560px;margin:20px auto;padding:30px"><h1>What's your name?</h1>
+   <p class="mute">Like When2meet: type your name to add answers, or type it again later to edit them. No password.</p>
+   <form id="who" class="row" style="margin-top:18px"><input id="nm" autocomplete="given-name" placeholder="First name" style="flex:1;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;font-size:17px" required><button class="btn hot">Continue</button></form>
+   <div class="row" style="margin-top:18px">${[...new Set([...S.trip.invited,...people().map(p=>p.name)])].map(n=>`<button class="chip" data-name="${esc(n)}">${dot(n)}${esc(n)}</button>`).join("")}</div></section>`;
+  const d=draft,left=100-TYPES.reduce((s,[t])=>s+(d.points[t]||0),0),ds=days();
+  const q=(n,t,sub,body)=>`<section class="card" style="margin-top:18px"><div class="row" style="align-items:baseline"><span class="tag">${n}</span><h2>${t}</h2></div>${sub?`<p class="mute small" style="margin:6px 0 16px">${sub}</p>`:""}${body}</section>`;
+  return `<div class="row" style="justify-content:space-between"><div class="row">${dot(d.name)}<h1>Hi ${esc(d.name)}</h1></div><button class="btn ghost" id="swap">Not ${esc(d.name)}?</button></div>
+  <p class="mute">About 3 minutes. The group can see everyone's answers, and letsgo turns them into one plan that's fair to everyone.</p>
+  ${q(1,"Which days can you make it?","Click a day to toggle it off if you'll miss it.",`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px">${ds.map((x,i)=>`<button class="day" data-i="${i}" aria-pressed="${!!d.avail[i]}" style="min-height:64px;border-radius:12px;border:1.5px solid ${d.avail[i]?"var(--b)":"var(--line)"};background:${d.avail[i]?"color-mix(in srgb,var(--b) 16%,var(--card))":"var(--card)"};cursor:pointer"><span class="tiny" style="display:block">${fmt(x,{weekday:"short"})}</span><b>${fmt(x)}</b></button>`).join("")}</div>`)}
+  ${q(2,"Your max budget, all in",`Everything for the whole trip: flights (${money((+S.trip.flightIn||0)+(+S.trip.flightOut||0))} already found), stays, food, activities.`,`<div class="row"><input type="range" id="bud" min="600" max="3500" step="50" value="${d.budget}" style="flex:1;accent-color:var(--a)"><b id="budv" style="font:700 30px Sora,sans-serif;min-width:120px;text-align:right">${money(d.budget)}</b></div>`)}
+  ${q(3,"Spend 100 points on what you want to do",`Put points where your heart is. <b id="left" style="color:${left?"var(--a)":"var(--b)"}">${left} points left</b>`,`<div style="display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--soft);margin-bottom:16px" id="pbar">${TYPES.map(([t,,c])=>`<span style="width:${d.points[t]||0}%;background:${c}"></span>`).join("")}</div>
+   <div class="grid g2" style="gap:10px 28px">${TYPES.map(([t,l,c])=>`<label class="row" style="flex-wrap:nowrap"><span style="width:12px;height:12px;border-radius:4px;background:${c};flex:none"></span><span style="width:150px;flex:none">${l}</span><input type="range" class="pt" data-t="${t}" min="0" max="100" step="5" value="${d.points[t]||0}" style="flex:1;accent-color:${c}"><b class="ptv" data-t="${t}" style="width:34px;text-align:right">${d.points[t]||0}</b></label>`).join("")}</div>`)}
+  ${q(4,"Where would you stay?","This is how we settle resort vs. apartment.",`<div class="grid" style="gap:10px">${STAYS.map(([s,l])=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px"><span>${l}</span><div class="row" style="gap:6px">${[["love","Love it"],["ok","Fine"],["no","No thanks"]].map(([v,vl])=>`<button class="seg" data-s="${s}" data-v="${v}" aria-pressed="${d.stay[s]===v}" style="min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;border:1.5px solid ${d.stay[s]===v?"var(--ink)":"var(--line)"};background:${d.stay[s]===v?"var(--ink)":"transparent"};color:${d.stay[s]===v?"var(--bg)":"var(--ink)"}">${vl}</button>`).join("")}</div></div>`).join("")}</div>`)}
+  ${q(5,"Any deal-breakers?","Things that would really ruin it for you.",`<div class="row">${DEALS.map(([k,l])=>`<label class="chip" style="padding:8px 14px"><input type="checkbox" class="dl" value="${k}" ${d.deal.includes(k)?"checked":""}> ${l}</label>`).join("")}</div>`)}
+  ${q(6,"Your dream for this trip","Optional, one line. The group sees it on the plan.",`<input id="dream" maxlength="140" value="${esc(d.dream)}" placeholder="e.g. Swim in a cenote, eat everything" style="width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;font-size:16px">`)}
+  <div class="row" style="margin-top:22px;justify-content:flex-end"><span class="tiny" id="hint">${left?"Use all 100 points to save.":""}</span><button class="btn hot" id="saveA" ${left?"disabled style=\"opacity:.5\"":""}>Save my answers</button></div>`}
+bind.answers=()=>{
+  const w=$("#who");if(w){w.onsubmit=e=>{e.preventDefault();startAs($("#nm").value);render()};document.querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>{startAs(b.dataset.name);render()});return}
+  $("#swap").onclick=()=>{draft=null;me=null;render()};
+  document.querySelectorAll(".day").forEach(b=>b.onclick=()=>{draft.avail[+b.dataset.i]=!draft.avail[+b.dataset.i];render()});
+  $("#bud").oninput=e=>{draft.budget=+e.target.value;$("#budv").textContent=money(draft.budget)};
+  document.querySelectorAll(".pt").forEach(r=>r.oninput=()=>{const t=r.dataset.t,others=TYPES.reduce((s,[k])=>s+(k===t?0:draft.points[k]||0),0);let v=Math.min(+r.value,100-others);r.value=v;draft.points[t]=v;
+    document.querySelector(`.ptv[data-t="${t}"]`).textContent=v;const left=100-others-v;const L=$("#left");L.textContent=left+" points left";L.style.color=left?"var(--a)":"var(--b)";
+    $("#pbar").innerHTML=TYPES.map(([k,,c])=>`<span style="width:${draft.points[k]||0}%;background:${c}"></span>`).join("");const sb=$("#saveA");sb.disabled=!!left;sb.style.opacity=left?.5:1;$("#hint").textContent=left?"Use all 100 points to save.":""});
+  document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{draft.stay[b.dataset.s]=b.dataset.v;keepScroll()});
+  document.querySelectorAll(".dl").forEach(c=>c.onchange=()=>{draft.deal=[...document.querySelectorAll(".dl:checked")].map(x=>x.value)});
+  $("#dream").oninput=e=>{draft.dream=e.target.value};
+  $("#saveA").onclick=()=>{draft.sample=false;draft.at=new Date().toLocaleDateString("en-US");const pk=key(draft.name);S.people[pk]=JSON.parse(JSON.stringify(draft));location.hash="plan";save("Saved! Here's the plan with your answers in it.",{person:pk})}};
+function keepScroll(){const y=window.scrollY;render();window.scrollTo(0,y)}
+
+/* ---------- plan ---------- */
+let PLAN=null,pick=null;
+bind.plan=()=>document.querySelectorAll(".optsw").forEach(b=>b.onclick=()=>{pick=b.dataset.id;render()});
+function vPlan(){
+  const R=decide();if(!R)return `<section class="card" style="text-align:center;padding:48px"><h1>No answers yet</h1><p class="mute">Once people add their answers, the plan appears here.</p><a class="btn hot" href="#answers">Add my answers</a></section>`;
+  const P=(pick&&R.plans.find(x=>x.opt.id===pick))||R.win,isWin=P===R.win;PLAN=P;const ps=P.people,cs=P.cs,ds=days(),it=itinerary(P),other=isWin?R.plans.find(x=>x!==P):R.win;
+  const sw=`<div class="row" role="tablist" style="margin-bottom:18px;gap:8px"><span class="small mute">Show plan for:</span>${S.trip.options.map((o,i)=>{const on=o.id===P.opt.id;return `<button class="chip optsw" role="tab" aria-selected="${on}" data-id="${esc(o.id)}" style="padding:8px 14px 8px 8px;${on?"background:var(--ink);color:var(--bg)":""}"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span>${esc(o.name)}${o.id===R.win.opt.id?` <span class="tag ok">fairest</span>`:""}</button>`}).join("")}</div>`;
+  const order=ps.map((p,i)=>({p,h:P.hs[i]})).sort((a,b)=>b.h-a.h);
+  const low=order[order.length-1];
+  const fits=ps.filter(p=>(+p.budget||1e9)>=P.cost).length;
+  const colorOf=c=>{const pal=["#0ea59b","#ff5a36","#7c5cff","#ffbf2e","#3d7bff","#ff5fa2"];return pal[cs.indexOf(c)%pal.length]};
+  // stay-type insight: switching a beach city to resort
+  const ins=[];const minB=Math.min(...ps.map(p=>+p.budget||1e9));cs.forEach((c,i)=>{if(LIB[c].p.resort&&P.st[i]!=="resort"){const per=(stayPP(c,"resort")-stayPP(c,P.st[i]))+(15-LIB[c].day);const can=Math.max(0,Math.min(P.n[i],Math.floor((minB-P.cost)/per)));const tight=ps.filter(p=>(+p.budget||1e9)<P.cost+per).map(p=>esc(p.name));
+    ins.push(`<b>All-inclusive in ${esc(LIB[c].n)}?</b> Each resort night instead of the ${esc(STAYS.find(x=>x[0]===P.st[i])[1].toLowerCase())} adds about ${money(per)} per person (food is included, so it's less than the room price difference). ${can?`The group could afford ${can} resort night${can>1?"s":""} there without anyone going over budget.`:`Even one night would put ${tight.join(", ")} over budget, unless they raise their max or the group cuts elsewhere.`} Resort fans: ${ps.filter(p=>p.stay?.resort==="love").map(p=>esc(p.name)).join(", ")||"nobody yet"}.`)}
+    if(P.st[i]==="resort"){const fans=ps.filter(p=>p.stay?.resort==="no").map(p=>esc(p.name));if(fans.length)ins.push(`<b>Resort nights:</b> ${fans.join(", ")} said no thanks to resorts, but the group came out happier overall with ${P.n[i]} nights of it.`)}});
+  const warn=[];
+  if(P.usedFallback)warn.push(`No plan fits everyone's budget. This is the closest one: ${money(P.over)} over for ${ps.filter(p=>(+p.budget||1e9)<P.cost).map(p=>esc(p.name)).join(", ")}.`);
+  if(P.longbus)warn.push(`One leg is a bus ride over 5 hours (${P.lg.filter(l=>l.mode==="bus"&&l.h>5).map(l=>esc(LIB[l.a].n)+" → "+esc(LIB[l.b].n)).join(", ")}). ${ps.filter(p=>(p.deal||[]).includes("longbus")).map(p=>esc(p.name)).join(", ")||"Nobody"} flagged that as a deal-breaker.`);
+  if(P.flights>1)warn.push("This route needs more than one flight inside Mexico.");
+  ps.forEach(p=>{const miss=(p.avail||[]).map((a,i)=>a?null:ds[i]).filter(Boolean);if(miss.length)warn.push(`${esc(p.name)} can't make ${miss.length} day${miss.length>1?"s":""} (${miss.slice(0,4).map(x=>fmt(x)).join(", ")}${miss.length>4?"…":""}).`)});
+  const waiting=S.trip.invited.filter(n=>statusOf(n)!=="answered");
+  const maj=P.maj&&P.maj!==P&&(P.maj.min<P.min-1)?P.maj:null;
+  const majLow=maj?ps[maj.hs.indexOf(Math.min(...maj.hs))].name:"";
+  const bk=[["Flights to and from Mexico",(+S.trip.flightIn||0)+(+S.trip.flightOut||0),"#1f2937"],["Getting around Mexico",P.trans-((+S.trip.flightIn||0)+(+S.trip.flightOut||0)),"#7c5cff"],["Places to stay",P.lodge,"#0ea59b"],["Food + activities",P.food,"#ff5a36"]];
+  const maxB=Math.max(P.cost,...ps.map(p=>+p.budget||0))*1.06;
+  const realN=cs.filter((c,i)=>stayFound(c,P.st[i])).length+P.lg.filter(l=>l.real).length,totN=cs.length+P.lg.length;
+  const stayName=s=>STAYS.find(x=>x[0]===s)[1];
+  const topPick=p=>{const t=TYPES.map(x=>x[0]).sort((a,b)=>(p.points?.[b]||0)-(p.points?.[a]||0))[0];const day=it.find(x=>x.ty===t&&x.kind==="act");return day?`${TYPES.find(x=>x[0]===t)[1]}: ${day.t}, ${fmt(day.d)}`:""};
+  return `${sw}${waiting.length?`<div class="banner">Still waiting on real answers from ${waiting.map(esc).join(", ")}. ${people().some(p=>p.sample)?"Sample answers are filling in for now, so treat this plan as a preview.":""}</div>`:""}
+  <section class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:22px;align-items:stretch" id="hero">
+   <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:14px">
+     <span class="tag ${isWin?"ok":"warn"}" style="align-self:flex-start">${isWin?`The fairest plan: option ${esc(P.opt.id)}`:`Option ${esc(P.opt.id)}: best version, not the pick`}</span>
+     <h1>${esc(P.opt.name)}</h1>
+     <p style="margin:0;font-size:18px">${cs.map((c,i)=>`${esc(LIB[c].n)} <span class="mute">(${P.n[i]}n)</span>`).join(" → ")}</p>
+     <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:auto">
+      ${[["per person",money(P.cost)],["least happy",Math.round(P.min)+"/100"],["fits budgets",fits+" of "+ps.length]].map(([l,v])=>`<div style="background:var(--soft);border-radius:14px;padding:12px"><b style="font:800 clamp(20px,2.4vw,28px) Sora,sans-serif;white-space:nowrap">${v}</b><div class="tiny">${l}</div></div>`).join("")}
+     </div>
+     ${!isWin?`<p class="small" style="margin:0">This is the fairest way to do option ${esc(P.opt.id)}: its least happy person scores ${Math.round(P.min)}${!P.feasible?" and it doesn't fit everyone's budget":""}. Option ${esc(R.win.opt.id)} (${esc(R.win.opt.name)}) keeps everyone at ${Math.round(R.win.min)} or above, so letsgo recommends that one.</p>`:other?`<p class="small" style="margin:0">Why this one: in option ${esc(other.opt.id)} (${esc(other.opt.name)}) the least happy person would score ${Math.round(other.min)}${!other.feasible?" and it doesn't fit everyone's budget":""}. Here it's ${Math.round(P.min)}. letsgo picks the plan that's best for whoever gets the worst deal.</p>`:""}
+   </div>
+   <div class="card" style="padding:14px"><div class="fig" id="map" style="position:relative;min-height:330px"><svg></svg></div>
+     <div style="display:grid;grid-template-columns:repeat(${ds.length},minmax(0,1fr));gap:3px;margin:8px 6px 4px">${ds.map((x,i)=>{const it2=it[i];return `<div title="${esc(fmt(x))}: ${esc(LIB[it2.c].n)}" style="height:22px;border-radius:5px;background:${it2.kind==="travel"?"var(--soft)":colorOf(it2.c)}"></div>`}).join("")}</div>
+     <div class="row tiny" style="justify-content:space-between;margin:0 6px"><span>${fmt(ds[0])}</span><span>grey = travel day</span><span>${fmt(ds[ds.length-1])}</span></div></div>
+  </section>
+
+  <section class="grid g2" style="margin-top:22px">
+   <div class="card"><h2>How happy is everyone?</h2><p class="mute small" style="margin:6px 0 16px">Score out of 100: how much of what you asked for you get (activities, where you sleep, deal-breakers avoided).</p>
+    ${order.map(({p,h})=>`<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="row" style="gap:8px">${dot(p.name)}<b>${esc(p.name)}</b>${p.sample?`<span class="tag warn">sample</span>`:""}</span><b>${Math.round(h)}</b></div>
+     <div style="height:10px;background:var(--soft);border-radius:99px;margin:6px 0 3px"><div style="width:${h}%;height:100%;border-radius:99px;background:${pcol(p.name)}"></div></div><div class="tiny">${esc(topPick(p))}</div></div>`).join("")}
+    ${maj?`<p class="small" style="background:var(--soft);border-radius:12px;padding:10px 12px;margin:14px 0 0">A plain majority-rule plan would average a bit higher but leave ${esc(majLow)} at ${Math.round(maj.min)}. This plan keeps everyone at ${Math.round(P.min)} or above.</p>`:""}
+   </div>
+   <div class="card"><h2>Cost per person: ${money(P.cost)}</h2><p class="mute small" style="margin:6px 0 16px">Ticks show each person's max budget.</p>
+    <div style="position:relative;height:44px;margin-bottom:30px"><div style="display:flex;height:44px;border-radius:12px;overflow:hidden;width:${P.cost/maxB*100}%">${bk.map(([l,v,c])=>`<span title="${esc(l)}" style="width:${v/P.cost*100}%;background:${c}"></span>`).join("")}</div>
+     ${ps.map(p=>`<span title="${esc(p.name)} ${money(p.budget)}" style="position:absolute;top:-6px;left:${(+p.budget||0)/maxB*100}%;width:2px;height:56px;background:${pcol(p.name)}"></span>`).join("")}
+     <div class="tiny" style="position:absolute;top:52px;left:0;right:0;display:flex;justify-content:space-between"><span>$0</span><span>${money(maxB)}</span></div></div>
+    ${bk.map(([l,v,c])=>`<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)"><span class="row" style="gap:8px"><span style="width:12px;height:12px;border-radius:4px;background:${c}"></span>${l}</span><b>${money(v)}</b></div>`).join("")}
+    <div class="row" style="margin-top:12px">${ps.map(p=>`<span class="chip" style="cursor:default">${dot(p.name)}${money(p.budget)} ${(+p.budget||1e9)>=P.cost?`<span class="tag ok">fits</span>`:`<span class="tag warn">over</span>`}</span>`).join("")}</div>
+   </div>
+  </section>
+
+  ${ins.length||warn.length?`<section class="card" style="margin-top:22px"><h2>Things to talk about</h2><ul style="margin:12px 0 0;padding-left:20px">${[...warn,...ins].map(x=>`<li style="margin-bottom:8px">${x}</li>`).join("")}</ul></section>`:""}
+
+  <section class="card" style="margin-top:22px"><h2>Flights and places to stay</h2>
+   <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:15px"><thead><tr class="tiny" style="text-align:left">${["When","What","Details","Per person"].map(h=>`<th style="padding:8px 10px 8px 0;font-weight:500">${h}</th>`).join("")}</tr></thead><tbody>
+    ${(()=>{const rows=[];rows.push([fmt(ds[0]),"Flight in",S.trip.flightNote?esc(S.trip.flightNote.split("·")[0]):"Flight to "+esc(LIB[cs[0]].n),money(+S.trip.flightIn||0)]);
+      let o=0;cs.forEach((c,i)=>{if(i>0){const l=P.lg[i-1];rows.push([fmt(ds[o]),l.mode==="flight"?"Flight":"Bus",`${esc(LIB[l.a].n)} → ${esc(LIB[l.b].n)}${l.mode==="flight"?` (${LIB[l.a].ap} → ${LIB[l.b].ap})`:`, about ${Math.round(l.h*2)/2}h`} · <a href="${l.mode==="flight"?"https://www.google.com/travel/flights?q="+encodeURIComponent("flights from "+LIB[l.a].ap+" to "+LIB[l.b].ap):"https://www.ado.com.mx/"}" target="_blank" rel="noopener">search</a>${src(l.real)}`,money(l.cost)])}
+        rows.push([`${fmt(ds[o])} – ${fmt(ds[o+P.n[i]])}`,stayName(P.st[i]),`${esc(LIB[c].n)}, ${P.n[i]} nights · ${esc(LIB[c].area)} · <a href="https://www.booking.com/searchresults.html?ss=${encodeURIComponent(LIB[c].n+", Mexico")}" target="_blank" rel="noopener">search</a>${src(stayFound(c,P.st[i]))}`,money(P.n[i]*stayPP(c,P.st[i]))]);o+=P.n[i]});
+      rows.push([fmt(ds[ds.length-1]),"Flight home",S.trip.flightNote&&S.trip.flightNote.includes("·")?esc(S.trip.flightNote.split("·")[1].replace(/\(.*\)/,"")):"Flight home from "+esc(LIB[cs[cs.length-1]].n),money(+S.trip.flightOut||0)]);
+      return rows.map(r=>`<tr style="border-top:1px solid var(--line)">${r.map((c,j)=>`<td style="padding:10px 10px 10px 0;${j===3?"text-align:right;white-space:nowrap;font-weight:700":j===0?"white-space:nowrap":""}">${c}</td>`).join("")}</tr>`).join("")})()}
+   </tbody></table></div>
+   <p class="tiny" style="margin:10px 0 0">Flights to and from Mexico come from your trip doc. ${realN} of ${totN} stay and transport prices in this plan are real; the rest are rough estimates. Found a real price? Add it on the <a href="#prices">Prices</a> tab and the plan updates for everyone.</p></section>
+
+  <section class="card" style="margin-top:22px"><h2>Day by day</h2>
+   <ol style="list-style:none;padding:0;margin:14px 0 0">${it.map(x=>{const ty=x.ty&&TYPES.find(t=>t[0]===x.ty);return `<li style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--line)">
+    <div><b style="font:700 18px Sora,sans-serif">${fmt(x.d)}</b><div class="tiny">${fmt(x.d,{weekday:"long"})}</div></div>
+    <div><div class="row" style="gap:8px"><span class="tag" style="background:${x.kind==="travel"?"var(--soft)":colorOf(x.c)};color:${x.kind==="travel"?"var(--mute)":"#fff"}">${esc(LIB[x.c].n)}</span><b>${esc(x.t)}</b>${ty?`<span class="tiny" style="color:${ty[2]}">● ${ty[1]}</span>`:""}</div>${x.x?`<div class="small mute">${esc(x.x)}</div>`:""}</div></li>`}).join("")}</ol>
+   <p class="tiny">Activities are ordered by how many points the group gave each kind of thing. Sample ideas for the prototype.</p></section>
+
+  ${ps.some(p=>p.dream)?`<section style="margin-top:22px"><h2 style="margin-bottom:14px">What everyone's dreaming of</h2><div class="grid g3">${ps.filter(p=>p.dream).map(p=>`<div class="card" style="border-left:0"><div class="row" style="gap:8px">${dot(p.name)}<b>${esc(p.name)}</b></div><p style="margin:10px 0 0;font-size:17px">“${esc(p.dream)}”</p></div>`).join("")}</div></section>`:""}`}
+function drawMap(){const box=$("#map");if(!box||!PLAN)return;const s=box.querySelector("svg");
+  const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(!W)return;const all=Object.values(LIB).map(c=>c.ll);const la=all.map(x=>x[0]),lo=all.map(x=>x[1]);
+    const pad=46,x=v=>pad+(v-Math.min(...lo))/(Math.max(...lo)-Math.min(...lo))*(W-2*pad),y=v=>pad+(Math.max(...la)-v)/(Math.max(...la)-Math.min(...la))*(H-2*pad-20);
+    const cs=PLAN.cs,pal=["#0ea59b","#ff5a36","#7c5cff","#ffbf2e","#3d7bff","#ff5fa2"],narrow=W<520;
+    let g=`<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="color-mix(in srgb,#3d7bff 7%,transparent)"/>`;
+    Object.entries(LIB).forEach(([k,c])=>{if(!cs.includes(k))g+=`<circle cx="${x(c.ll[1])}" cy="${y(c.ll[0])}" r="4" fill="currentColor" opacity=".18"/>`});
+    PLAN.lg.forEach(l=>{const a=LIB[l.a].ll,b=LIB[l.b].ll,x1=x(a[1]),y1=y(a[0]),x2=x(b[1]),y2=y(b[0]);
+      if(l.mode==="flight"){const mx=(x1+x2)/2,my=Math.min(y1,y2)-60;g+=`<path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 7" opacity=".55"/><text x="${mx}" y="${my+22}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">✈ flight</text>`}
+      else g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".45"/>`});
+    const POS={cancun:"up",playa:"left",tulum:"left",bacalar:"left",valladolid:"down",merida:"left",oaxaca:"right",cdmx:"right"};
+    cs.forEach((c,i)=>{const L=LIB[c],cx=x(L.ll[1]),cy=y(L.ll[0]),r=8+PLAN.n[i]*2.2,ps=POS[c]||"right";
+      const lx=ps==="left"?cx-r-9:ps==="right"?cx+r+9:ps==="up"?cx+6:cx,ly=ps==="up"?cy-r-9:ps==="down"?cy+r+18:cy+5,an=ps==="left"||ps==="up"?"end":ps==="right"?"start":"middle";
+      g+=`<circle cx="${cx}" cy="${cy}" r="${r+5}" fill="${pal[i%pal.length]}" opacity=".18"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${pal[i%pal.length]}"/><text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${PLAN.n[i]}</text>
+      <text x="${lx}" y="${ly}" text-anchor="${an}" font-size="${narrow?12:14}" font-weight="700" fill="currentColor" paint-order="stroke" stroke="var(--card)" stroke-width="4">${esc(L.n)}</text>`});
+    g+=`<text x="14" y="${H-14}" font-size="12" fill="currentColor" opacity=".6">Circles show nights in each stop</text>`;
+    s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.style.cssText="position:absolute;inset:0;width:100%;height:100%;color:var(--ink);font-family:DM Sans,sans-serif";s.innerHTML=g};
+  draw();if(window._ro)window._ro.disconnect();window._ro=new ResizeObserver(draw);window._ro.observe(box)}
+
+/* ---------- prices ---------- */
+let pedit=null;
+function vPrices(){
+ const cities=[...new Set(S.trip.options.flatMap(o=>route(o)))],seen=new Set(),legsAll=[];
+ S.trip.options.forEach(o=>legs(route(o)).forEach(l=>{const k=l.a+"|"+l.b;if(!seen.has(k)){seen.add(k);legsAll.push(l)}}));
+ const g=gsize(),allN=cities.reduce((s,c)=>s+STAYS.filter(([st])=>LIB[c].p[st]!=null).length,0)+legsAll.length;
+ const realN=cities.reduce((s,c)=>s+STAYS.filter(([st])=>stayFound(c,st)).length,0)+legsAll.filter(l=>l.real).length;
+ const inp=(id,l,v,type="text",extra="")=>`<label style="display:block"><span class="small mute">${l}</span><input id="${id}" type="${type}" value="${esc(v??"")}" ${extra} style="width:100%;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;margin-top:4px"></label>`;
+ const form=(k,f,isStay)=>`<div style="background:var(--soft);border-radius:14px;padding:14px;margin:8px 0 4px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end">
+   ${isStay?inp("pt","Total per night, whole place ($)",f?.total,"number","min=0 step=1")+inp("ps","Sleeps how many people",f?.sleeps??g,"number","min=1 step=1"):inp("pp","Price per person ($)",f?.pp,"number","min=0 step=1")}
+   ${inp("pu","Link (optional)",f?.url,"url",'placeholder="https://"')}${inp("pb","Your name",f?.by??(me||""))}
+   <div class="row" style="grid-column:1/-1"><button class="btn hot" id="psave" data-k="${esc(k)}">Save price</button>${f?`<button class="btn ghost" id="pdel" data-k="${esc(k)}">Remove</button>`:""}<button class="btn ghost" id="pcancel">Cancel</button></div></div>`;
+ const row=(k,label,val,f,isStay,sub)=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>${label}</b>${src(f)}${sub?`<div class="tiny">${sub}</div>`:""}</div>
+   <div class="row" style="gap:8px"><b style="white-space:nowrap">${money(val)}</b><span class="tiny">${isStay?"per person, per night":"per person"}</span><button class="chip pedit" data-k="${esc(k)}" style="padding:6px 14px">${f?"Edit":"Add real price"}</button></div></div>${pedit===k?form(k,f,isStay):""}</div>`;
+ return `<h1>Prices</h1><p class="mute" style="max-width:760px">Found a real price on Airbnb, Booking or a bus site? Add it here. letsgo uses real prices instead of its estimates, and the plan updates for everyone. For a place to stay, enter the total per night and how many people it sleeps; letsgo works out the cost per person for your group of ${g}.</p>
+  <p><span class="tag ${realN?"ok":""}">${realN} of ${allN} prices are real</span></p>
+  <section class="grid g2" style="margin-top:14px">${cities.map(c=>`<div class="card"><h2>${esc(LIB[c].n)}</h2><p class="tiny" style="margin:4px 0 6px">Suggested area: ${esc(LIB[c].area)}</p>
+   ${STAYS.filter(([s])=>LIB[c].p[s]!=null).map(([s,l])=>{const f=stayFound(c,s),u=f?Math.ceil(g/Math.max(1,f.sleeps)):0;return row("stay|"+c+"|"+s,l,stayPP(c,s),f,true,f?`${money(f.total)} a night, sleeps ${f.sleeps}${u>1?`, so ${u} of them for ${g} people`:""}`:"")}).join("")}</div>`).join("")}</section>
+  <section class="card" style="margin-top:18px"><h2>Getting around Mexico</h2>
+   ${legsAll.map(l=>row("leg|"+l.a+"|"+l.b,`${l.mode==="flight"?"Flight":"Bus"}: ${esc(LIB[l.a].n)} → ${esc(LIB[l.b].n)}`,l.cost,l.real,false,l.mode==="flight"?`${LIB[l.a].ap} → ${LIB[l.b].ap}`:`about ${Math.round(l.h*2)/2}h`)).join("")}</section>
+  <p class="tiny" style="margin-top:12px">Flights to and from Mexico are set in Setup. Food and activity costs per day are still estimates.</p>`}
+bind.prices=()=>{
+ document.querySelectorAll(".pedit").forEach(b=>b.onclick=()=>{pedit=pedit===b.dataset.k?null:b.dataset.k;keepScroll()});
+ const c=$("#pcancel");if(c)c.onclick=()=>{pedit=null;keepScroll()};
+ const d=$("#pdel");if(d)d.onclick=()=>{const[t,...r]=d.dataset.k.split("|");delete PR()[t][r.join("|")];pedit=null;save("Price removed",{price:d.dataset.k})};
+ const s=$("#psave");if(s)s.onclick=()=>{const[t,...r]=s.dataset.k.split("|"),k2=r.join("|"),url=($("#pu").value||"").trim();if(url&&!/^https:\/\//i.test(url))return toast("Links need to start with https://");
+  const by=($("#pb").value||"").trim().slice(0,40),at=new Date().toLocaleDateString("en-US");
+  if(t==="stay"){const total=+$("#pt").value,sleeps=Math.max(1,Math.round(+$("#ps").value||1));if(!(total>0))return toast("Enter the total price per night");PR().stay[k2]={total,sleeps,url,by,at}}
+  else{const pp=+$("#pp").value;if(!(pp>0))return toast("Enter the price per person");PR().leg[k2]={pp,url,by,at}}
+  pedit=null;save("Price saved. The plan now uses it.",{price:s.dataset.k})}};
+
+/* ---------- setup ---------- */
+function vSetup(){if(!setupDraft)setupDraft=JSON.parse(JSON.stringify(S.trip));const t=setupDraft,opts=Object.entries(LIB);
+  const inp=(id,l,v,type="text",extra="")=>`<label style="display:block"><span class="small mute">${l}</span><input id="${id}" type="${type}" value="${esc(v)}" ${extra} style="width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;margin-top:4px"></label>`;
+  const sel=(id,l,v)=>`<label style="display:block"><span class="small mute">${l}</span><select id="${id}" style="width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 10px;margin-top:4px">${opts.map(([k,c])=>`<option value="${k}" ${k===v?"selected":""}>${esc(c.n)}</option>`).join("")}</select></label>`;
+  return `<h1>Trip setup</h1><p class="mute">For the organizer. Changes apply for everyone once saved.</p>
+  <section class="card" style="margin-top:18px"><h2>Basics</h2><div class="grid g3" style="margin-top:14px">${inp("tn","Trip name",t.name)}${inp("to","Organizer",t.organizer)}${inp("ti","Who's invited (comma separated)",t.invited.join(", "))}
+   ${inp("ts","First day",t.start,"date")}${inp("te","Last day",t.end,"date")}${sel("ta","Fly into",t.arrive)}${sel("td","Fly home from",t.depart)}${inp("fi","Flight there, per person ($)",t.flightIn,"number","min=0")}${inp("fo","Flight home, per person ($)",t.flightOut,"number","min=0")}</div></section>
+  <section class="grid g2" style="margin-top:18px">${t.options.map((o,i)=>`<div class="card"><div class="row"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span><h2>Option ${esc(o.id)}</h2></div>
+   <div style="margin-top:12px">${inp("on"+i,"Name",o.name)}</div><p class="small mute" style="margin:14px 0 8px">Stops in between, in order (click to add or remove):</p>
+   <div class="row">${opts.filter(([k])=>k!==t.arrive&&k!==t.depart).map(([k,c])=>{const n=o.mid.indexOf(k);return `<button class="chip mid" data-o="${i}" data-c="${k}" style="padding:8px 14px;${n>=0?"background:var(--ink);color:var(--bg)":""}">${n>=0?`<b>${n+1}</b> `:""}${esc(c.n)}</button>`}).join("")}</div>
+   <p class="small" style="margin:12px 0 0"><b>Route:</b> ${[t.arrive,...o.mid,t.depart].map(c=>esc(LIB[c].n)).join(" → ")}</p></div>`).join("")}</section>
+  <div class="row" style="margin-top:22px;justify-content:space-between"><button class="btn ghost" id="clr">Clear sample answers</button><button class="btn hot" id="saveS">Save setup</button></div>
+  <p class="tiny" style="margin-top:12px">Up to 3 stops in between per option, so the plan stays quick to compute.</p>`}
+bind.setup=()=>{const t=setupDraft,rd=()=>{t.name=$("#tn").value;t.organizer=$("#to").value;t.invited=$("#ti").value.split(",").map(x=>x.trim()).filter(Boolean);t.start=$("#ts").value||t.start;t.end=$("#te").value||t.end;t.arrive=$("#ta").value;t.depart=$("#td").value;t.flightIn=+$("#fi").value||0;t.flightOut=+$("#fo").value||0;t.options.forEach((o,i)=>o.name=$("#on"+i).value)};
+  document.querySelectorAll(".mid").forEach(b=>b.onclick=()=>{rd();const o=t.options[+b.dataset.o],c=b.dataset.c,i=o.mid.indexOf(c);if(i>=0)o.mid.splice(i,1);else if(o.mid.length<3)o.mid.push(c);else toast("Up to 3 stops in between");keepScroll()});
+  ["#ta","#td"].forEach(s=>$(s).onchange=()=>{rd();t.options.forEach(o=>o.mid=o.mid.filter(c=>c!==t.arrive&&c!==t.depart));keepScroll()});
+  $("#clr").onclick=()=>{const n=people().filter(p=>p.sample).length;if(!n)return toast("No sample answers left");const gone=Object.keys(S.people).filter(k=>S.people[k].sample);for(const k of gone)delete S.people[k];save(`Removed ${n} sample answers`,{deleted:gone})};
+  $("#saveS").onclick=()=>{rd();if(pd(t.end)<=pd(t.start))return toast("The last day must be after the first day");if(days().length&&(pd(t.end)-pd(t.start))/864e5>30)return toast("Keep trips to 30 days or fewer");
+    const old=days().length;S.trip=JSON.parse(JSON.stringify(t));const ch=days().length!==old;if(ch)for(const p of people())p.avail=days().map(()=>true);setupDraft=null;location.hash="plan";save("Trip setup saved",{trip:true,allPeople:ch})}};
+
+/* ---------- start ---------- */
+addEventListener("hashchange",()=>{if(view()!=="setup")setupDraft=null;render()});
+if(DB){mode="db";dbLoad().then(s=>{S=s;render();setInterval(refresh,20000);addEventListener("focus",refresh)}).catch(e=>{$("#root").innerHTML=`<div class="wrap" style="padding:48px 16px"><h1>letsgo</h1><p>Couldn't load this trip: ${esc(e.message)}</p></div>`})}
+else{render();
+const cl=window.claude;
+if(cl&&cl.use){cl.use("artifact").then(a=>{art=a;mode=a?"live":"local";if(!a)loadLocal();render()}).catch(()=>{mode="local";loadLocal();render()})}else{mode="local";loadLocal();render()}}
+function loadLocal(){try{const s=localStorage.getItem("letsgo-state");if(s)S=JSON.parse(s)}catch(e){}}
+}
+</script>
+</body></html>
